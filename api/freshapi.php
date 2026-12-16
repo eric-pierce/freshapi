@@ -417,16 +417,10 @@ final class FreshGReaderAPI extends API {
 			self::badRequest();
 		}
 
-		$ttrss_root = dirname(__DIR__, 3);
-		$config_path = $ttrss_root . "/config.php";
-
-		if (!file_exists($config_path)) {
-			$ttrss_root = dirname(__DIR__, 2);
-		}
-
+		// greader.php works out the TT-RSS root (it differs from __DIR__ when plugins.local is a symlink)
 		$cache_dir = Config::get(Config::CACHE_DIR);
 		if (!str_starts_with($cache_dir, '/')) {
-			$cache_dir = $ttrss_root . '/' . $cache_dir;
+			$cache_dir = FRESHAPI_TTRSS_ROOT . '/' . $cache_dir;
 		}
 		// tempnam() creates a unique file (falling back to the system temp dir), so concurrent imports can't collide
 		$tmp_file = tempnam($cache_dir . '/upload', 'freshapi_opml_');

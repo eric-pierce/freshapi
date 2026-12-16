@@ -3,14 +3,27 @@ declare(strict_types=1);
 
 error_reporting(E_ERROR | E_PARSE);
 
-$ttrss_root = dirname(__DIR__, 3);
-$config_path = $ttrss_root . "/config.php";
-
-// Check if config.php exists and require it
-if (!file_exists($config_path)) {
-	$ttrss_root = dirname(__DIR__, 2);
-	$config_path = $ttrss_root . "/config.php";
+// Find the TT-RSS root. Prefer the script path the web server ran: __DIR__ has symlinks resolved, so it points outside
+// TT-RSS when plugins.local (e.g. on Cloudron) or the plugin folder itself is a symlink. SCRIPT_FILENAME is only used
+// when it really is this file, and a candidate only when it holds TT-RSS's include/autoload.php.
+$ttrss_root = null;
+$root_candidates = [];
+$script_filename = $_SERVER['SCRIPT_FILENAME'] ?? '';
+if ($script_filename !== '' && realpath($script_filename) === __FILE__) {
+	$root_candidates[] = dirname($script_filename, 4);	// <root>/plugins.local/freshapi/api/greader.php
 }
+$root_candidates[] = dirname(__DIR__, 3);
+$root_candidates[] = dirname(__DIR__, 2);
+foreach ($root_candidates as $candidate) {
+	if (file_exists($candidate . "/include/autoload.php")) {
+		$ttrss_root = $candidate;
+		break;
+	}
+}
+if ($ttrss_root === null) {	// nothing matched: keep the previous behaviour
+	$ttrss_root = file_exists(dirname(__DIR__, 3) . "/config.php") ? dirname(__DIR__, 3) : dirname(__DIR__, 2);
+}
+define('FRESHAPI_TTRSS_ROOT', $ttrss_root);
 
 // Set the include path
 set_include_path(implode(PATH_SEPARATOR, [
