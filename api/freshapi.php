@@ -17,11 +17,15 @@ function headerValue(string $headerName): string {
 	return '';
 }
 
-// The "username/session_id" token from "Authorization: GoogleLogin auth=<token>". The scheme is case-insensitive,
-// and the token is taken as sent: it used to be URL-decoded, which turned "+" in usernames into spaces
-function googleLoginAuth(): string {
-	if (preg_match('/^\s*GoogleLogin\s+auth=(.+?)\s*$/is', headerValue('Authorization'), $m)) {
-		return $m[1];
+// The "username/session_id" token that ClientLogin issued, as clients send it back in
+// "Authorization: GoogleLogin auth=<token>". The scheme is case-insensitive, and the token is taken as sent:
+// it used to be URL-decoded, which turned "+" in usernames into spaces
+function clientLoginToken(): string {
+	if (preg_match('/^\s*GoogleLogin\s+auth=(.*)$/is', headerValue('Authorization'), $m)) {
+		$token = trim($m[1]);
+		if ($token !== '') {
+			return $token;
+		}
 	}
 	return '';
 }
@@ -224,7 +228,7 @@ final class FreshGReaderAPI extends API {
     }
 
 	private function authorizationToUser(): string {
-		$headerAuth = googleLoginAuth();
+		$headerAuth = clientLoginToken();
 		if ($headerAuth != '') {
 			$headerAuthX = explode('/', $headerAuth, 2);
 			if (count($headerAuthX) === 2) {
