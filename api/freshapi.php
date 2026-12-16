@@ -1,23 +1,29 @@
 <?php
 
-function headerVariable(string $headerName, string $varName): string {
-	$header = '';
-	$upName = 'HTTP_' . strtoupper($headerName);
+// HTTP header names are case-insensitive. $_SERVER keys are already normalized, but getallheaders() keeps the
+// client's casing on Apache mod_php, where the header isn't in $_SERVER and HTTP/2 clients send lowercase names (#24)
+function headerValue(string $headerName): string {
+	$upName = 'HTTP_' . strtoupper(str_replace('-', '_', $headerName));
 	if (isset($_SERVER[$upName])) {
-		$header = '' . $_SERVER[$upName];
-	} elseif (isset($_SERVER['REDIRECT_' . $upName])) {
-		$header = '' . $_SERVER['REDIRECT_' . $upName];
-	} elseif (function_exists('getallheaders')) {
-		$ALL_HEADERS = getallheaders();
-		if (isset($ALL_HEADERS[$headerName])) {
-			$header = '' . $ALL_HEADERS[$headerName];
-		}
+		return (string)$_SERVER[$upName];
 	}
-	parse_str($header, $pairs);
-	if (empty($pairs[$varName])) {
-		return '';
+	if (isset($_SERVER['REDIRECT_' . $upName])) {
+		return (string)$_SERVER['REDIRECT_' . $upName];
 	}
-	return is_string($pairs[$varName]) ? $pairs[$varName] : '';
+	if (function_exists('getallheaders')) {
+		$headers = array_change_key_case(getallheaders(), CASE_LOWER);
+		return (string)($headers[strtolower($headerName)] ?? '');
+	}
+	return '';
+}
+
+// The "username/session_id" token from "Authorization: GoogleLogin auth=<token>". The scheme is case-insensitive,
+// and the token is taken as sent: it used to be URL-decoded, which turned "+" in usernames into spaces
+function googleLoginAuth(): string {
+	if (preg_match('/^\s*GoogleLogin\s+auth=(.+?)\s*$/is', headerValue('Authorization'), $m)) {
+		return $m[1];
+	}
+	return '';
 }
 
 function escapeToUnicodeAlternative(string $text, bool $extended = false): string {
@@ -218,14 +224,18 @@ final class FreshGReaderAPI extends API {
     }
 
 	private function authorizationToUser(): string {
-		$headerAuth = headerVariable('Authorization', 'GoogleLogin_auth');
+		$headerAuth = googleLoginAuth();
 		if ($headerAuth != '') {
 			$headerAuthX = explode('/', $headerAuth, 2);
 			if (count($headerAuthX) === 2) {
 				$email = $headerAuthX[0];
 				$session_id = $headerAuthX[1];
-				// The token is "username/session_id": the username must belong to the session
-				$userMatches = Config::get(Config::SINGLE_USER_MODE) || strcasecmp($email, (string)($_SESSION['name'] ?? '')) === 0;
+				// The token is "username/session_id": the username must belong to the session. Clients send it back as
+				// ClientLogin returned it; accept a URL-encoded username too, in case a client encodes the token
+				$name = (string)($_SESSION['name'] ?? '');
+				$userMatches = Config::get(Config::SINGLE_USER_MODE)
+					|| strcasecmp($email, $name) === 0
+					|| strcasecmp(urldecode($email), $name) === 0;
 				if ($userMatches && self::isSessionActive($session_id)) {
 					return $session_id;
 				}

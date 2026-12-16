@@ -44,7 +44,7 @@ $ORIGINAL_INPUT = file_get_contents('php://input', false, null, 0, 1048576) ?: '
 
 if (!init_plugins()) return;
 
-$headerAuth = headerVariable('Authorization', 'GoogleLogin_auth');
+$headerAuth = googleLoginAuth();
 if ($headerAuth != '') {
 	$headerAuthX = explode('/', $headerAuth, 2);
 	if (count($headerAuthX) === 2) {
